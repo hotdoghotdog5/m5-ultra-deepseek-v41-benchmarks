@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evidence record viewer | DeepSeek-V4.1-Flash M5 Ultra benchmarks</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <h1>Evidence record viewer</h1>
+      <p class="subtitle">Direct lookup into the raw JSON files published in this repository. <a href="index.html">Back to benchmark report</a></p>
+    </header>
+
+    <div class="ev-box">
+      <div id="ev-meta" class="meta-strip"></div>
+      <h2 id="ev-path" style="margin-top: 10px;">Loading record...</h2>
+      <div id="ev-val" class="ev-value"></div>
+      <p id="ev-raw-link" style="margin-top: 10px;"></p>
+    </div>
+
+    <h3>Full parent JSON object</h3>
+    <pre id="ev-parent">Loading...</pre>
+
+    <footer>
+      Every numeric claim on <a href="index.html">index.html</a> links to a specific file and JSON path here, or to a raw data file under <code>data/</code>.
+    </footer>
+  </div>
+
+  <script>
+    (async function () {
+      const params = new URLSearchParams(window.location.search);
+      const file = params.get("file") || "full_matrix_18199.json";
+      const path = params.get("path") || "";
+
+      // Restrict file to local data/ directory filenames only
+      const safeFile = file.replace(/[^a-zA-Z0-9._-]/g, "");
+      const url = "data/" + safeFile;
+      document.getElementById("ev-meta").innerHTML =
+        "<span>File: <code>" + safeFile + "</code></span>" +
+        "<span>JSON path: <code>" + (path || "(root)") + "</code></span>";
+      document.getElementById("ev-raw-link").innerHTML =
+        '<a href="' + url + '" target="_blank" rel="noopener">Open raw file: data/' + safeFile + "</a>";
+
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const data = await resp.json();
+
+        let cur = data;
+        let parentObj = data;
+        const parts = path ? path.split(".") : [];
+        for (let i = 0; i < parts.length; i++) {
+          const seg = parts[i];
+          parentObj = cur;
+          if (Array.isArray(cur) && /^\d+$/.test(seg)) {
+            cur = cur[parseInt(seg, 10)];
+          } else if (cur && typeof cur === "object" && seg in cur) {
+            cur = cur[seg];
+          } else {
+            throw new Error("Path segment not found: " + seg);
+          }
+        }
+
+        document.getElementById("ev-path").textContent = safeFile + (path ? " -> " + path : "");
+        if (cur !== null && typeof cur === "object") {
+          document.getElementById("ev-val").textContent = "(JSON object shown below)";
+          document.getElementById("ev-parent").textContent = JSON.stringify(cur, null, 2);
+        } else {
+          document.getElementById("ev-val").textContent = String(cur);
+          // Show parent record (or grandparent if parent is small nested mem object)
+          let displayParent = parentObj;
+          if (parts.length >= 2 && parts[parts.length - 2] === "mem") {
+            let gp = data;
+            for (let j = 0; j < parts.length - 2; j++) gp = gp[parts[j]];
+            displayParent = gp;
+          }
+          document.getElementById("ev-parent").textContent = JSON.stringify(displayParent, null, 2);
+        }
+      } catch (err) {
+        document.getElementById("ev-path").textContent = "Error loading evidence";
+        document.getElementById("ev-val").textContent = err.message;
+        document.getElementById("ev-parent").textContent = "";
+      }
+    })();
+  </script>
+</body>
+</html>
