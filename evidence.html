@@ -31,17 +31,35 @@
   <script>
     (async function () {
       const params = new URLSearchParams(window.location.search);
-      const file = params.get("file") || "full_matrix_18199.json";
+      const file = params.get("file") || "v2_bulletproof_oq4e.json";
       const path = params.get("path") || "";
 
       // Restrict file to local data/ directory filenames only
       const safeFile = file.replace(/[^a-zA-Z0-9._-]/g, "");
       const url = "data/" + safeFile;
-      document.getElementById("ev-meta").innerHTML =
-        "<span>File: <code>" + safeFile + "</code></span>" +
-        "<span>JSON path: <code>" + (path || "(root)") + "</code></span>";
-      document.getElementById("ev-raw-link").innerHTML =
-        '<a href="' + url + '" target="_blank" rel="noopener">Open raw file: data/' + safeFile + "</a>";
+      const metaEl = document.getElementById("ev-meta");
+      metaEl.textContent = "";
+      const s1 = document.createElement("span");
+      s1.append("File: ");
+      const c1 = document.createElement("code");
+      c1.textContent = safeFile;
+      s1.appendChild(c1);
+      const s2 = document.createElement("span");
+      s2.append("JSON path: ");
+      const c2 = document.createElement("code");
+      c2.textContent = path || "(root)";
+      s2.appendChild(c2);
+      metaEl.appendChild(s1);
+      metaEl.appendChild(s2);
+
+      const rawEl = document.getElementById("ev-raw-link");
+      rawEl.textContent = "";
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "Open raw file: data/" + safeFile;
+      rawEl.appendChild(a);
 
       try {
         const resp = await fetch(url);
@@ -50,18 +68,40 @@
 
         let cur = data;
         let parentObj = data;
-        const parts = path ? path.split(".") : [];
-        for (let i = 0; i < parts.length; i++) {
-          const seg = parts[i];
+        const resolvedParts = [];
+        let rem = path;
+        while (rem.length > 0) {
           parentObj = cur;
-          if (Array.isArray(cur) && /^\d+$/.test(seg)) {
+          if (Array.isArray(cur)) {
+            const dot = rem.indexOf(".");
+            const seg = dot === -1 ? rem : rem.slice(0, dot);
+            if (!/^\d+$/.test(seg)) throw new Error("Expected array index: " + seg);
             cur = cur[parseInt(seg, 10)];
-          } else if (cur && typeof cur === "object" && seg in cur) {
-            cur = cur[seg];
+            resolvedParts.push(seg);
+            rem = dot === -1 ? "" : rem.slice(dot + 1);
+          } else if (cur && typeof cur === "object") {
+            // Match exact key first (supports keys containing dots like "decode_1m_512_T1.0")
+            if (rem in cur) {
+              cur = cur[rem];
+              resolvedParts.push(rem);
+              rem = "";
+            } else {
+              let matched = null;
+              for (const k of Object.keys(cur)) {
+                if (rem.startsWith(k + ".") && (matched === null || k.length > matched.length)) {
+                  matched = k;
+                }
+              }
+              if (matched === null) throw new Error("Path segment not found: " + rem);
+              cur = cur[matched];
+              resolvedParts.push(matched);
+              rem = rem.slice(matched.length + 1);
+            }
           } else {
-            throw new Error("Path segment not found: " + seg);
+            throw new Error("Cannot descend into primitive at: " + rem);
           }
         }
+        const parts = resolvedParts;
 
         document.getElementById("ev-path").textContent = safeFile + (path ? " -> " + path : "");
         if (cur !== null && typeof cur === "object") {
@@ -69,9 +109,9 @@
           document.getElementById("ev-parent").textContent = JSON.stringify(cur, null, 2);
         } else {
           document.getElementById("ev-val").textContent = String(cur);
-          // Show parent record (or grandparent if parent is small nested mem object)
+          // Show parent record (or grandparent if parent is small nested mem or hits object)
           let displayParent = parentObj;
-          if (parts.length >= 2 && parts[parts.length - 2] === "mem") {
+          if (parts.length >= 2 && (parts[parts.length - 2] === "mem" || parts[parts.length - 2] === "hits")) {
             let gp = data;
             for (let j = 0; j < parts.length - 2; j++) gp = gp[parts[j]];
             displayParent = gp;

@@ -73,6 +73,35 @@ header.site-header h1 {
   font-size: 0.85rem;
 }
 
+.quant-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.quant-nav a {
+  display: inline-block;
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.quant-nav a.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.quant-nav a:hover:not(.active) {
+  background: var(--surface-alt);
+}
+
 nav.toc {
   display: flex;
   flex-wrap: wrap;
